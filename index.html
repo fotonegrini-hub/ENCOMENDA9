@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+<title>Encomendas Cloud - Sincroniza via Google Drive</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<style>
+/* (Mantenha todo o CSS original aqui) */
+*{margin:0;padding:0;box-sizing:border-box;font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;}
+body{background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);min-height:100vh;padding:20px;}
+.container{max-width:1400px;margin:auto;}
+.header{background:#fff;border-radius:20px;padding:25px;margin-bottom:25px;box-shadow:0 10px 30px rgba(0,0,0,.1);text-align:center;}
+.header h1{color:#1e3c72;margin-bottom:10px;}
+.stats-grid,.finance-grid{display:grid;gap:20px;margin-bottom:25px;}
+.stats-grid{grid-template-columns:repeat(auto-fit,minmax(180px,1fr));}
+.finance-grid{grid-template-columns:repeat(auto-fit,minmax(240px,1fr));}
+.stat-card,.finance-card,.form-container,.pedido-item{background:#fff;border-radius:15px;box-shadow:0 5px 15px rgba(0,0,0,.1);}
+.stat-card{padding:20px;text-align:center;cursor:pointer;transition:.3s;}
+.stat-card:hover{transform:translateY(-5px);}
+.stat-card.active{background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);color:#fff;}
+.stat-card.active h3,.stat-card.active .stat-number{color:#fff;}
+.stat-number{font-size:2em;font-weight:bold;color:#1e3c72;}
+.finance-card{padding:20px;}
+.finance-card .value{color:#059669;font-size:1.8em;font-weight:bold;}
+.form-container{padding:25px;margin-bottom:25px;}
+.form-title{font-size:1.3em;color:#1e3c72;margin-bottom:20px;display:flex;align-items:center;gap:10px;}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:15px;margin-bottom:20px;}
+.input-group{display:flex;flex-direction:column;gap:5px;}
+.input-group label{font-size:.85em;color:#666;}
+input,select{padding:12px;border:2px solid #e0e0e0;border-radius:10px;transition:.3s;}
+input:focus,select:focus{outline:none;border-color:#667eea;}
+.btn{border:none;border-radius:10px;padding:12px 24px;cursor:pointer;transition:.3s;font-weight:600;}
+.btn:hover{transform:translateY(-2px);}
+.btn-primary{background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);color:#fff;width:100%;}
+.btn-success{background:#28a745;color:#fff;}
+.btn-info{background:#17a2b8;color:#fff;}
+.btn-warning{background:#f59e0b;color:#fff;}
+.btn-drive{background:#4285f4;color:#fff;}
+.search-box{margin-bottom:20px;}
+.search-box input{width:100%;}
+.pedidos-list{display:grid;gap:15px;}
+.pedido-item{padding:20px;transition:.3s;}
+.pedido-item:hover{transform:translateX(5px);}
+.pedido-header{display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;margin-bottom:15px;}
+.pedido-info h3{color:#1e3c72;margin-bottom:5px;}
+.pedido-info p{color:#666;}
+.status-badge{color:#fff;padding:6px 12px;border-radius:20px;font-size:.8em;font-weight:bold;cursor:pointer;}
+.status-orcamento{background:#8b5cf6;}
+.status-confirmado{background:#22c55e;}
+.status-andamento{background:#3b82f6;}
+.status-entregue{background:#10b981;}
+.pedido-details{background:#f8f9fa;border-radius:10px;padding:10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:15px;}
+.detail-item{display:flex;align-items:center;gap:8px;font-size:.85em;color:#666;}
+.detail-item i{color:#667eea;}
+.actions{display:flex;flex-wrap:wrap;gap:10px;}
+.btn-sm{padding:8px 16px;font-size:.85em;color:#fff;}
+.btn-edit{background:#2563eb;}
+.btn-delete{background:#dc2626;}
+.modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);justify-content:center;align-items:center;z-index:999;}
+.modal-content{background:#fff;padding:30px;border-radius:15px;width:90%;max-width:500px;}
+.modal-buttons{display:flex;gap:10px;margin-top:20px;}
+.modal-select{width:100%;margin-top:20px;}
+.button-group{display:flex;gap:10px;margin-top:15px;flex-wrap:wrap;}
+.button-group .btn{flex:1;}
+.sync-status{position:fixed;bottom:20px;right:20px;background:#1e3c72;color:#fff;padding:10px 15px;border-radius:50px;font-size:12px;z-index:1000;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.2);}
+@media(max-width:768px){body{padding:10px;}.stats-grid{grid-template-columns:repeat(2,1fr);}.actions{flex-direction:column;}.btn-sm{width:100%;}}
+</style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header">
+        <h1><i class="fas fa-cloud-upload-alt"></i> Encomendas Cloud</h1>
+        <p>Sincronize entre celular e desktop via Google Drive</p>
+    </div>
+
+    <div class="stats-grid">
+        <div class="stat-card active" onclick="filtrarPorStatus('todos',this)"><h3>Total</h3><div class="stat-number" id="totalCount">0</div></div>
+        <div class="stat-card" onclick="filtrarPorStatus('Orçamento',this)"><h3>Orçamentos</h3><div class="stat-number" id="orcamentoCount">0</div></div>
+        <div class="stat-card" onclick="filtrarPorStatus('Confirmado',this)"><h3>Confirmados</h3><div class="stat-number" id="confirmadoCount">0</div></div>
+        <div class="stat-card" onclick="filtrarPorStatus('Em andamento',this)"><h3>Andamento</h3><div class="stat-number" id="andamentoCount">0</div></div>
+        <div class="stat-card" onclick="filtrarPorStatus('Entregue',this)"><h3>Entregues</h3><div class="stat-number" id="entregueCount">0</div></div>
+    </div>
+
+    <div class="finance-grid">
+        <div class="finance-card"><h3>Faturamento Mensal</h3><div class="value" id="faturamentoMensal">R$ 0,00</div></div>
+        <div class="finance-card"><h3>Faturamento Anual</h3><div class="value" id="faturamentoAnual">R$ 0,00</div></div>
+        <div class="finance-card"><h3>Pedidos do Mês</h3><div class="value" id="pedidosMes">0</div></div>
+    </div>
+
+    <div class="form-container">
+        <div class="form-title"><i class="fas fa-plus-circle"></i><span id="formTitle">Nova Encomenda</span></div>
+        <div class="form-grid">
+            <div class="input-group"><label>Cliente *</label><input type="text" id="cliente" placeholder="Nome do cliente"></div>
+            <div class="input-group"><label>Produto *</label><input type="text" id="produto" placeholder="Descrição do produto"></div>
+            <div class="input-group"><label>Valor *</label><input type="number" id="valor" step="0.01" placeholder="R$ 0,00"></div>
+            <div class="input-group"><label>Data Pedido</label><input type="date" id="dataPedido"></div>
+            <div class="input-group"><label>Data Entrega</label><input type="date" id="dataEntrega"></div>
+            <div class="input-group"><label>Status</label><select id="status"><option>Orçamento</option><option>Confirmado</option><option>Em andamento</option><option>Entregue</option></select></div>
+        </div>
+        <button class="btn btn-primary" onclick="salvarPedido()"><i class="fas fa-save"></i> Salvar Encomenda</button>
+        <div class="button-group">
+            <button class="btn btn-success" onclick="exportarDados()"><i class="fas fa-download"></i> Exportar</button>
+            <label class="btn btn-info" style="cursor:pointer;"><i class="fas fa-upload"></i> Importar<input type="file" accept=".json" onchange="importarDados(event)" style="display:none;"></label>
+            <button class="btn btn-drive" onclick="fazerBackupDrive()"><i class="fab fa-google-drive"></i> Backup Drive</button>
+            <button class="btn btn-warning" onclick="restaurarDrive()"><i class="fas fa-sync-alt"></i> Restaurar</button>
+        </div>
+    </div>
+
+    <div class="search-box"><input type="text" id="buscar" placeholder="🔍 Buscar por cliente ou produto..." onkeyup="renderizarPedidos()"></div>
+    <div class="pedidos-list" id="pedidosList"></div>
+</div>
+
+<div class="modal" id="modal"><div class="modal-content"><h3 id="modalMessage"></h3><div id="modalDynamicContent"></div><div class="modal-buttons"><button class="btn btn-primary" onclick="confirmAction()">Confirmar</button><button class="btn" onclick="closeModal()">Cancelar</button></div></div></div>
+
+<div class="sync-status" onclick="mostrarInfoSync()" id="syncStatus"><i class="fas fa-cloud"></i> Sincronizado</div>
+
+<script>
+let pedidos = JSON.parse(localStorage.getItem('pedidos')) || [];
+let editandoId = null;
+let filtroAtual = 'todos';
+let acaoPendente = null;
+let pedidoIdPendente = null;
+
+function salvarDados(){ localStorage.setItem('pedidos', JSON.stringify(pedidos)); atualizarIndicadores(); }
+
+function escapeHtml(text){ if(!text) return ''; const div = document.createElement('div'); div.textContent = text; return div.innerHTML; }
+
+function salvarPedido(){
+    const cliente = document.getElementById('cliente').value.trim();
+    const produto = document.getElementById('produto').value.trim();
+    const valor = parseFloat(document.getElementById('valor').value);
+    const dataPedido = document.getElementById('dataPedido').value;
+    const dataEntrega = document.getElementById('dataEntrega').value;
+    const status = document.getElementById('status').value;
+    if(!cliente || !produto || !valor){ alert('Preencha os campos obrigatórios!'); return; }
+    const pedido = { id: editandoId || Date.now(), cliente, produto, valor, dataPedido, dataEntrega, status };
+    if(editandoId){ pedidos = pedidos.map(p => p.id === editandoId ? pedido : p); editandoId = null; document.getElementById('formTitle').innerHTML = '<i class="fas fa-plus-circle"></i> Nova Encomenda'; }
+    else{ pedidos.push(pedido); }
+    salvarDados(); limparFormulario(); renderizarPedidos();
+}
+
+function limparFormulario(){ document.getElementById('cliente').value = ''; document.getElementById('produto').value = ''; document.getElementById('valor').value = ''; document.getElementById('dataPedido').value = ''; document.getElementById('dataEntrega').value = ''; document.getElementById('status').value = 'Orçamento'; }
+
+function editarPedido(id){ const pedido = pedidos.find(p => p.id === id); if(!pedido) return; document.getElementById('cliente').value = pedido.cliente; document.getElementById('produto').value = pedido.produto; document.getElementById('valor').value = pedido.valor; document.getElementById('dataPedido').value = pedido.dataPedido; document.getElementById('dataEntrega').value = pedido.dataEntrega; document.getElementById('status').value = pedido.status; editandoId = id; document.getElementById('formTitle').innerHTML = '<i class="fas fa-edit"></i> Editando Encomenda'; window.scrollTo({top:0,behavior:'smooth'}); }
+
+function abrirEditarStatus(id){ const pedido = pedidos.find(p => p.id === id); pedidoIdPendente = id; acaoPendente = 'editarStatus'; document.getElementById('modal').style.display = 'flex'; document.getElementById('modalMessage').innerHTML = 'Alterar Status'; document.getElementById('modalDynamicContent').innerHTML = `<select id="novoStatus" class="modal-select"><option value="Orçamento">📋 Orçamento</option><option value="Confirmado">✅ Confirmado</option><option value="Em andamento">🚀 Em andamento</option><option value="Entregue">📦 Entregue</option></select>`; document.getElementById('novoStatus').value = pedido.status; }
+
+function confirmarExcluir(id){ pedidoIdPendente = id; acaoPendente = 'excluir'; document.getElementById('modal').style.display = 'flex'; document.getElementById('modalMessage').innerHTML = 'Excluir Encomenda'; document.getElementById('modalDynamicContent').innerHTML = '<p>Deseja realmente excluir?</p>'; }
+
+function confirmAction(){ if(acaoPendente === 'excluir'){ pedidos = pedidos.filter(p => p.id !== pedidoIdPendente); }else if(acaoPendente === 'editarStatus'){ const pedido = pedidos.find(p => p.id === pedidoIdPendente); if(pedido){ pedido.status = document.getElementById('novoStatus').value; } } salvarDados(); renderizarPedidos(); closeModal(); }
+
+function closeModal(){ document.getElementById('modal').style.display = 'none'; acaoPendente = null; pedidoIdPendente = null; }
+
+function filtrarPorStatus(status,element){ filtroAtual = status; renderizarPedidos(); document.querySelectorAll('.stat-card').forEach(card => card.classList.remove('active')); element.classList.add('active'); document.getElementById('pedidosList').scrollIntoView({behavior:'smooth'}); }
+
+function atualizarIndicadores(){ document.getElementById('totalCount').innerText = pedidos.length; document.getElementById('orcamentoCount').innerText = pedidos.filter(p => p.status === 'Orçamento').length; document.getElementById('confirmadoCount').innerText = pedidos.filter(p => p.status === 'Confirmado').length; document.getElementById('andamentoCount').innerText = pedidos.filter(p => p.status === 'Em andamento').length; document.getElementById('entregueCount').innerText = pedidos.filter(p => p.status === 'Entregue').length; const agora = new Date(); const mesAtual = agora.getMonth(); const anoAtual = agora.getFullYear(); const faturamentoMes = pedidos.filter(p => { if(p.status !== 'Confirmado' && p.status !== 'Em andamento' && p.status !== 'Entregue') return false; const data = new Date(p.dataPedido || new Date()); return data.getMonth() === mesAtual && data.getFullYear() === anoAtual; }); const totalMensal = faturamentoMes.reduce((soma,pedido)=> soma + Number(pedido.valor || 0),0); const faturamentoAno = pedidos.filter(p => { if(p.status !== 'Confirmado' && p.status !== 'Em andamento' && p.status !== 'Entregue') return false; const data = new Date(p.dataPedido || new Date()); return data.getFullYear() === anoAtual; }); const totalAnual = faturamentoAno.reduce((soma,pedido)=> soma + Number(pedido.valor || 0),0); document.getElementById('faturamentoMensal').innerText = totalMensal.toLocaleString('pt-BR',{style:'currency',currency:'BRL'}); document.getElementById('faturamentoAnual').innerText = totalAnual.toLocaleString('pt-BR',{style:'currency',currency:'BRL'}); document.getElementById('pedidosMes').innerText = faturamentoMes.length; }
+
+function formatarData(data){ if(!data) return '-'; const [ano,mes,dia] = data.split('-'); return `${dia}/${mes}/${ano}`; }
+
+function getStatusClass(status){ if(status === 'Orçamento') return 'status-orcamento'; if(status === 'Confirmado') return 'status-confirmado'; if(status === 'Em andamento') return 'status-andamento'; if(status === 'Entregue') return 'status-entregue'; return ''; }
+
+function renderizarPedidos(){ atualizarIndicadores(); let lista = [...pedidos]; if(filtroAtual !== 'todos'){ lista = lista.filter(p => p.status === filtroAtual); } const busca = document.getElementById('buscar').value.toLowerCase(); if(busca){ lista = lista.filter(p => p.cliente.toLowerCase().includes(busca) || p.produto.toLowerCase().includes(busca)); } const div = document.getElementById('pedidosList'); if(lista.length === 0){ div.innerHTML = `<div class="pedido-item" style="text-align:center;color:#666;"><i class="fas fa-inbox" style="font-size:48px;margin-bottom:10px;"></i><br>Nenhuma encomenda encontrada</div>`; return; } div.innerHTML = [...lista].reverse().map(pedido => `<div class="pedido-item"><div class="pedido-header"><div class="pedido-info"><h3><i class="fas fa-user"></i> ${escapeHtml(pedido.cliente)}</h3><p><i class="fas fa-tag"></i> ${escapeHtml(pedido.produto)}</p></div><div class="status-badge ${getStatusClass(pedido.status)}" onclick="abrirEditarStatus(${pedido.id})">${pedido.status}<i class="fas fa-pen" style="font-size:.8em;margin-left:5px;"></i></div></div><div class="pedido-details"><div class="detail-item"><i class="fas fa-dollar-sign"></i> R$ ${pedido.valor.toFixed(2)}</div><div class="detail-item"><i class="fas fa-calendar-alt"></i> Pedido: ${formatarData(pedido.dataPedido)}</div><div class="detail-item"><i class="fas fa-truck"></i> Entrega: ${formatarData(pedido.dataEntrega)}</div></div><div class="actions"><button class="btn btn-sm btn-edit" onclick="abrirEditarStatus(${pedido.id})"><i class="fas fa-exchange-alt"></i> Status</button><button class="btn btn-sm btn-edit" onclick="editarPedido(${pedido.id})"><i class="fas fa-edit"></i> Editar</button><button class="btn btn-sm btn-delete" onclick="confirmarExcluir(${pedido.id})"><i class="fas fa-trash-alt"></i> Excluir</button></div></div>`).join(''); }
+
+function exportarDados(){ const dataStr = JSON.stringify(pedidos,null,2); const blob = new Blob([dataStr],{type:'application/json'}); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `encomendas_${new Date().toISOString().split('T')[0]}.json`; a.click(); URL.revokeObjectURL(url); }
+
+function importarDados(event){ const file = event.target.files[0]; if(!file) return; const reader = new FileReader(); reader.onload = function(e){ try{ pedidos = JSON.parse(e.target.result); salvarDados(); renderizarPedidos(); alert('Dados importados!'); }catch{ alert('Erro ao importar arquivo'); } }; reader.readAsText(file); }
+
+// ========== SINCRONIZAÇÃO COM GOOGLE DRIVE ==========
+function fazerBackupDrive(){
+    const dados = JSON.stringify(pedidos, null, 2);
+    const blob = new Blob([dados], {type: 'application/json'});
+    const file = new File([blob], `encomendas_backup_${new Date().toISOString().split('T')[0]}.json`, {type: 'application/json'});
+    
+    // Criar link para download manual (simples e funciona em qualquer lugar)
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = file.name;
+    a.click();
+    URL.revokeObjectURL(url);
+    
+    document.getElementById('syncStatus').innerHTML = '<i class="fas fa-check"></i> Backup salvo!';
+    setTimeout(() => { document.getElementById('syncStatus').innerHTML = '<i class="fas fa-cloud"></i> Sincronizado'; }, 3000);
+    
+    alert('✅ Backup criado! Salve este arquivo no Google Drive manualmente ou use o botão Exportar.');
+}
+
+function restaurarDrive(){
+    document.getElementById('modalMessage').innerHTML = 'Restaurar Backup';
+    document.getElementById('modalDynamicContent').innerHTML = `
+        <p style="margin-bottom:15px;">Faça upload do arquivo JSON salvo anteriormente:</p>
+        <input type="file" id="restoreFile" accept=".json" style="width:100%; padding:10px; border:2px solid #e0e0e0; border-radius:10px;">
+    `;
+    document.getElementById('modal').style.display = 'flex';
+    
+    // Sobrescrever o confirmAction temporariamente
+    const originalConfirm = window.confirmAction;
+    window.confirmAction = function(){
+        const fileInput = document.getElementById('restoreFile');
+        if(fileInput && fileInput.files.length > 0){
+            const reader = new FileReader();
+            reader.onload = function(e){
+                try{
+                    const novosPedidos = JSON.parse(e.target.result);
+                    pedidos = novosPedidos;
+                    salvarDados();
+                    renderizarPedidos();
+                    alert('📥 Backup restaurado com sucesso!');
+                    document.getElementById('syncStatus').innerHTML = '<i class="fas fa-sync-alt"></i> Restaurado!';
+                    setTimeout(() => { document.getElementById('syncStatus').innerHTML = '<i class="fas fa-cloud"></i> Sincronizado'; }, 3000);
+                }catch{
+                    alert('Erro ao ler o arquivo');
+                }
+                closeModal();
+                window.confirmAction = originalConfirm;
+            };
+            reader.readAsText(fileInput.files[0]);
+        }else{
+            alert('Selecione um arquivo primeiro');
+        }
+    };
+}
+
+function mostrarInfoSync(){
+    alert('📱 COMO SINCRONIZAR ENTRE CELULAR E DESKTOP:\n\n1️⃣ No celular: Clique em "Backup Drive" → salva o arquivo\n2️⃣ Envie o arquivo para o desktop (WhatsApp/Email/Drive)\n3️⃣ No desktop: Clique em "Restaurar" e selecione o arquivo\n\n💡 Dica: Use o Google Drive ou WhatsApp para transferir o arquivo entre dispositivos!');
+}
+
+renderizarPedidos();
+</script>
+</body>
+</html>
